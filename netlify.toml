@@ -1,0 +1,14 @@
+# Configuración de Netlify
+# Es un sitio estático (HTML/CSS/JS), sin proceso de compilación.
+
+[build]
+  publish = "."
+  command = ""
+
+# Cabeceras de seguridad recomendadas
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "SAMEORIGIN"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapa de Activos Comunitarios · Área de Salud de Talavera de la Reina</title>
+  <meta name="description" content="Mapeo de activos y recursos comunitarios para la salud del Área de Salud de Talavera de la Reina." />
+
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- ===== Cabecera ===== -->
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-logo">🧭</span>
+      <div class="brand-text">
+        <h1>Mapa de Activos Comunitarios</h1>
+        <p id="area-name">Área de Salud de Talavera de la Reina</p>
+      </div>
+    </div>
+
+    <nav class="main-nav">
+      <button class="nav-btn active" data-view="consultar">🔎 Consultar recursos</button>
+      <button class="nav-btn" data-view="anadir">➕ Añadir recurso</button>
+    </nav>
+
+    <div class="auth-box" id="auth-box">
+      <span id="user-info" class="user-info hidden"></span>
+      <button id="btn-login" class="btn btn-sm">Acceso profesionales</button>
+      <button id="btn-logout" class="btn btn-sm btn-ghost hidden">Salir</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===================== VISTA CONSULTAR ===================== -->
+    <section id="view-consultar" class="view active">
+      <aside class="sidebar">
+        <div class="sidebar-block">
+          <label for="search" class="field-label">Buscar por nombre</label>
+          <input type="search" id="search" placeholder="Ej: asociación, biblioteca..." />
+        </div>
+
+        <div class="sidebar-block">
+          <span class="field-label">Filtrar por tipo</span>
+          <div id="filtros-tipo" class="filtros-tipo"><!-- generado por JS --></div>
+        </div>
+
+        <div class="sidebar-block">
+          <span class="field-label">Recursos <span id="contador" class="badge">0</span></span>
+          <div id="lista-recursos" class="lista-recursos"><!-- generado por JS --></div>
+        </div>
+      </aside>
+
+      <div class="map-wrap">
+        <div id="map"></div>
+      </div>
+    </section>
+
+    <!-- ===================== VISTA AÑADIR ===================== -->
+    <section id="view-anadir" class="view">
+      <!-- Bloqueo si no hay sesión -->
+      <div id="anadir-bloqueado" class="bloqueado">
+        <div class="bloqueado-card">
+          <span class="lock-icon">🔒</span>
+          <h2>Zona reservada a profesionales habilitados</h2>
+          <p>
+            Para añadir nuevos recursos comunitarios necesitas una cuenta
+            autorizada. Las cuentas las crea el administrador; no es posible
+            registrarse por cuenta propia.
+          </p>
+          <button class="btn" id="btn-login-2">Acceder</button>
+        </div>
+      </div>
+
+      <!-- Formulario (visible con sesión) -->
+      <div id="anadir-form-wrap" class="anadir-layout hidden">
+        <form id="form-recurso" class="recurso-form">
+          <h2>Añadir nuevo recurso comunitario</h2>
+
+          <label class="field-label" for="f-nombre">Nombre del recurso *</label>
+          <input id="f-nombre" name="nombre" required maxlength="150" />
+
+          <label class="field-label" for="f-tipo">Tipo de activo *</label>
+          <select id="f-tipo" name="tipo" required></select>
+
+          <label class="field-label" for="f-descripcion">Descripción</label>
+          <textarea id="f-descripcion" name="descripcion" rows="3"
+            placeholder="Qué ofrece, a quién se dirige, horarios..."></textarea>
+
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="f-municipio">Municipio</label>
+              <input id="f-municipio" name="municipio" />
+            </div>
+            <div>
+              <label class="field-label" for="f-telefono">Teléfono</label>
+              <input id="f-telefono" name="telefono" />
+            </div>
+          </div>
+
+          <label class="field-label" for="f-direccion">Dirección</label>
+          <div class="geo-row">
+            <input id="f-direccion" name="direccion" placeholder="Calle, número, localidad" />
+            <button type="button" id="btn-geocode" class="btn btn-sm">📍 Localizar</button>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label class="field-label" for="f-email">Email</label>
+              <input id="f-email" name="email" type="email" />
+            </div>
+            <div>
+              <label class="field-label" for="f-web">Web</label>
+              <input id="f-web" name="web" type="url" placeholder="https://" />
+            </div>
+          </div>
+
+          <div class="coords-hint">
+            <strong>Ubicación en el mapa →</strong> haz clic en el mapa o arrastra el
+            marcador para fijar el punto exacto.
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="f-lat">Latitud *</label>
+                <input id="f-lat" name="lat" required readonly />
+              </div>
+              <div>
+                <label class="field-label" for="f-lng">Longitud *</label>
+                <input id="f-lng" name="lng" required readonly />
+              </div>
+            </div>
+          </div>
+
+          <div id="form-msg" class="form-msg"></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Guardar recurso</button>
+            <button type="reset" class="btn btn-ghost">Limpiar</button>
+          </div>
+        </form>
+
+        <div class="map-wrap">
+          <div id="map-anadir"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== MODAL LOGIN ===================== -->
+  <div id="modal-login" class="modal hidden">
+    <div class="modal-card">
+      <button class="modal-close" id="modal-close">✕</button>
+      <h2>Acceso de profesionales</h2>
+      <p class="modal-sub">
+        Introduce las credenciales que te ha facilitado el administrador.
+      </p>
+      <form id="form-login">
+        <label class="field-label" for="l-email">Email</label>
+        <input id="l-email" type="email" required autocomplete="email" />
+        <label class="field-label" for="l-pass">Contraseña</label>
+        <input id="l-pass" type="password" required autocomplete="current-password" />
+        <div id="login-msg" class="form-msg"></div>
+        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+      </form>
+      <p class="modal-note">
+        ¿No tienes acceso? El registro está restringido: contacta con el
+        administrador para que habilite tu cuenta.
+      </p>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
