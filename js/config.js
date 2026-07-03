@@ -20,6 +20,29 @@ export const CONFIG = {
 };
 
 // =============================================================
+//  ZONAS BÁSICAS DE SALUD del Área de Talavera de la Reina
+//  (puedes editar, añadir o quitar zonas libremente)
+// =============================================================
+export const ZONAS_BASICAS = [
+  "Talavera 1 - Centro",
+  "Talavera 2 - La Estación",
+  "Talavera 3 - Río Tajo",
+  "Talavera 4 - La Algodonera",
+  "Aldeanueva de San Bartolomé",
+  "Belvís de la Jara",
+  "Castillo de Bayuela (Sierra de San Vicente)",
+  "Cebolla",
+  "La Nava de Ricomalillo",
+  "La Pueblanueva",
+  "Los Navalmorales",
+  "Navamorcuende",
+  "Oropesa",
+  "El Puente del Arzobispo",
+  "Santa Olalla",
+  "Velada",
+];
+
+// =============================================================
 //  TIPOS DE ACTIVO COMUNITARIO
 //  (la "clave" se guarda en la base de datos; edítalos si quieres)
 // =============================================================

@@ -29,6 +29,7 @@
     <nav class="main-nav">
       <button class="nav-btn active" data-view="consultar">🔎 Consultar recursos</button>
       <button class="nav-btn" data-view="anadir">➕ Añadir recurso</button>
+      <button class="nav-btn hidden" id="nav-mis" data-view="misrecursos">👤 Mis recursos</button>
     </nav>
 
     <div class="auth-box" id="auth-box">
@@ -45,6 +46,11 @@
         <div class="sidebar-block">
           <label for="search" class="field-label">Buscar por nombre</label>
           <input type="search" id="search" placeholder="Ej: asociación, biblioteca..." />
+        </div>
+
+        <div class="sidebar-block">
+          <label for="filtro-zona" class="field-label">Filtrar por zona básica</label>
+          <select id="filtro-zona"></select>
         </div>
 
         <div class="sidebar-block">
@@ -82,10 +88,13 @@
       <!-- Formulario (visible con sesión) -->
       <div id="anadir-form-wrap" class="anadir-layout hidden">
         <form id="form-recurso" class="recurso-form">
-          <h2>Añadir nuevo recurso comunitario</h2>
+          <h2 id="form-titulo">Añadir nuevo recurso comunitario</h2>
 
           <label class="field-label" for="f-nombre">Nombre del recurso *</label>
           <input id="f-nombre" name="nombre" required maxlength="150" />
+
+          <label class="field-label" for="f-zona">Zona básica de salud *</label>
+          <select id="f-zona" name="zona_basica" required></select>
 
           <label class="field-label" for="f-tipo">Tipo de activo *</label>
           <select id="f-tipo" name="tipo" required></select>
@@ -94,21 +103,25 @@
           <textarea id="f-descripcion" name="descripcion" rows="3"
             placeholder="Qué ofrece, a quién se dirige, horarios..."></textarea>
 
+          <label class="field-label" for="f-direccion">
+            Dirección <span class="auto-tag">se rellena sola al marcar en el mapa</span>
+          </label>
+          <div class="geo-row">
+            <input id="f-direccion" name="direccion" placeholder="Se completa al colocar el marcador…" />
+            <button type="button" id="btn-geocode" class="btn btn-sm">🔍 Buscar</button>
+          </div>
+
           <div class="grid-2">
             <div>
-              <label class="field-label" for="f-municipio">Municipio</label>
-              <input id="f-municipio" name="municipio" />
+              <label class="field-label" for="f-municipio">
+                Municipio <span class="auto-tag">auto</span>
+              </label>
+              <input id="f-municipio" name="municipio" placeholder="Pueblo o ciudad" />
             </div>
             <div>
               <label class="field-label" for="f-telefono">Teléfono</label>
               <input id="f-telefono" name="telefono" />
             </div>
-          </div>
-
-          <label class="field-label" for="f-direccion">Dirección</label>
-          <div class="geo-row">
-            <input id="f-direccion" name="direccion" placeholder="Calle, número, localidad" />
-            <button type="button" id="btn-geocode" class="btn btn-sm">📍 Localizar</button>
           </div>
 
           <div class="grid-2">
@@ -140,8 +153,9 @@
           <div id="form-msg" class="form-msg"></div>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Guardar recurso</button>
+            <button type="submit" id="form-submit" class="btn btn-primary">Guardar recurso</button>
             <button type="reset" class="btn btn-ghost">Limpiar</button>
+            <button type="button" id="btn-cancelar-edicion" class="btn btn-ghost hidden">Cancelar edición</button>
           </div>
         </form>
 
@@ -150,7 +164,36 @@
         </div>
       </div>
     </section>
+    <!-- ===================== VISTA MIS RECURSOS ===================== -->
+    <section id="view-misrecursos" class="view">
+      <div class="mis-recursos-wrap">
+        <div class="mis-header">
+          <h2>Mis recursos</h2>
+          <p>Recursos que has dado de alta. Puedes editarlos, transferirlos a otro
+            profesional (traslado, baja o fin de contrato) o eliminarlos.</p>
+        </div>
+        <div id="lista-mis-recursos" class="lista-mis-recursos"><!-- generado por JS --></div>
+      </div>
+    </section>
   </main>
+
+  <!-- ===================== MODAL TRANSFERENCIA ===================== -->
+  <div id="modal-transfer" class="modal hidden">
+    <div class="modal-card">
+      <button class="modal-close" id="transfer-close">✕</button>
+      <h2>Transferir recurso</h2>
+      <p class="modal-sub" id="transfer-nombre"></p>
+      <label class="field-label" for="transfer-target">Nuevo profesional responsable</label>
+      <select id="transfer-target"></select>
+      <p class="modal-note">
+        Úsalo en caso de <strong>traslado, baja o fin de contrato</strong>. El
+        recurso pasará a ser propiedad del profesional elegido y tú dejarás de
+        poder editarlo.
+      </p>
+      <div id="transfer-msg" class="form-msg"></div>
+      <button class="btn btn-primary btn-block" id="transfer-confirm">Transferir recurso</button>
+    </div>
+  </div>
 
   <!-- ===================== MODAL LOGIN ===================== -->
   <div id="modal-login" class="modal hidden">

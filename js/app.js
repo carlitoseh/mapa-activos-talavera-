@@ -1,4 +1,4 @@
-import { CONFIG, TIPOS } from "./config.js";
+import { CONFIG, TIPOS, ZONAS_BASICAS } from "./config.js";
 import { supabase, supabaseConfigurado } from "./supabaseClient.js";
 
 // =============================================================
@@ -8,12 +8,16 @@ const state = {
   user: null,
   recursos: [],
   filtrosTipo: new Set(Object.keys(TIPOS)), // todos activos al inicio
+  filtroZona: "", // "" = todas las zonas básicas
   busqueda: "",
   map: null,
   mapAnadir: null,
   markers: new Map(), // id -> marker
   markerLayer: null,
   marcadorNuevo: null, // marcador temporal en "añadir"
+  editandoId: null, // id del recurso en edición (null = añadir nuevo)
+  profesionales: [], // lista de profesionales (para transferencias)
+  transfiriendo: null, // recurso que se está transfiriendo
 };
 
 // Atajos DOM
@@ -30,7 +34,9 @@ async function init() {
   document.title = `Mapa de Activos Comunitarios · ${CONFIG.map.areaName}`;
 
   construirFiltros();
+  construirFiltroZona();
   construirSelectTipos();
+  construirSelectZonas();
   initMapaConsultar();
   registrarEventos();
 
@@ -69,6 +75,8 @@ function cambiarVista(vista) {
   if (vista === "anadir") {
     // Redibuja el mapa (Leaflet necesita reflow al mostrarse)
     setTimeout(() => state.mapAnadir?.invalidateSize(), 100);
+  } else if (vista === "misrecursos") {
+    renderMisRecursos();
   } else {
     setTimeout(() => state.map?.invalidateSize(), 100);
   }
@@ -105,7 +113,7 @@ function initMapaAnadir() {
   state.mapAnadir.on("click", (e) => fijarUbicacionNueva(e.latlng));
 }
 
-function fijarUbicacionNueva({ lat, lng }) {
+function fijarUbicacionNueva({ lat, lng }, { rellenarDireccion = true } = {}) {
   $("#f-lat").value = lat.toFixed(6);
   $("#f-lng").value = lng.toFixed(6);
 
@@ -119,7 +127,45 @@ function fijarUbicacionNueva({ lat, lng }) {
       const p = ev.target.getLatLng();
       $("#f-lat").value = p.lat.toFixed(6);
       $("#f-lng").value = p.lng.toFixed(6);
+      rellenarDesdeMapa(p.lat, p.lng, true);
     });
+  }
+  rellenarDesdeMapa(lat, lng, rellenarDireccion);
+}
+
+// Geocodificación INVERSA: coordenadas -> dirección y municipio (Nominatim)
+async function rellenarDesdeMapa(lat, lng, rellenarDireccion) {
+  const msg = $("#form-msg");
+  msg.textContent = "Obteniendo dirección…";
+  msg.className = "form-msg";
+  try {
+    const url =
+      "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1" +
+      `&lat=${lat}&lon=${lng}`;
+    const res = await fetch(url, { headers: { "Accept-Language": "es" } });
+    const data = await res.json();
+    const a = data.address || {};
+
+    // Municipio / pueblo o ciudad
+    const municipio =
+      a.city || a.town || a.village || a.municipality || a.hamlet || "";
+    if (municipio) $("#f-municipio").value = municipio;
+
+    // Dirección (calle + número)
+    if (rellenarDireccion) {
+      const calle = a.road || a.pedestrian || a.footway || "";
+      const numero = a.house_number ? ", " + a.house_number : "";
+      const direccion = calle
+        ? calle + numero
+        : (data.name || data.display_name || "").split(",")[0];
+      if (direccion) $("#f-direccion").value = direccion;
+    }
+    msg.textContent = "📍 Ubicación fijada. Revisa municipio y dirección.";
+    msg.className = "form-msg ok";
+  } catch (err) {
+    msg.textContent =
+      "Ubicación fijada (no se pudo obtener la dirección automática, rellénala a mano).";
+    msg.className = "form-msg";
   }
 }
 
@@ -166,6 +212,7 @@ function recursosFiltrados() {
   const q = state.busqueda.trim().toLowerCase();
   return state.recursos.filter((r) => {
     if (!state.filtrosTipo.has(r.tipo)) return false;
+    if (state.filtroZona && r.zona_basica !== state.filtroZona) return false;
     if (!q) return true;
     return (
       (r.nombre || "").toLowerCase().includes(q) ||
@@ -199,6 +246,7 @@ function renderLista(lista) {
       <span class="tipo-label">${tipo.icon || ""} ${escapar(tipo.label)}${
       r.municipio ? " · " + escapar(r.municipio) : ""
     }</span>
+      ${r.zona_basica ? `<span class="tipo-label">🩺 ${escapar(r.zona_basica)}</span>` : ""}
       ${r.descripcion ? `<p>${escapar(r.descripcion)}</p>` : ""}
     `;
     card.addEventListener("click", () => {
@@ -230,7 +278,12 @@ function renderMarcadores(lista) {
 function popupHTML(r) {
   const tipo = TIPOS[r.tipo] || { label: r.tipo };
   const lineas = [];
-  if (r.direccion) lineas.push(`📍 ${escapar(r.direccion)}`);
+  if (r.zona_basica) lineas.push(`🩺 Zona básica: ${escapar(r.zona_basica)}`);
+  if (r.direccion)
+    lineas.push(
+      `📍 ${escapar(r.direccion)}${r.municipio ? " (" + escapar(r.municipio) + ")" : ""}`
+    );
+  else if (r.municipio) lineas.push(`📍 ${escapar(r.municipio)}`);
   if (r.telefono) lineas.push(`📞 ${escapar(r.telefono)}`);
   if (r.email)
     lineas.push(`✉️ <a href="mailto:${escapar(r.email)}">${escapar(r.email)}</a>`);
@@ -304,6 +357,28 @@ function construirSelectTipos() {
   }
 }
 
+function construirFiltroZona() {
+  const sel = $("#filtro-zona");
+  sel.innerHTML = `<option value="">Todas las zonas básicas</option>`;
+  for (const z of ZONAS_BASICAS) {
+    const opt = document.createElement("option");
+    opt.value = z;
+    opt.textContent = z;
+    sel.appendChild(opt);
+  }
+}
+
+function construirSelectZonas() {
+  const sel = $("#f-zona");
+  sel.innerHTML = `<option value="" disabled selected>Selecciona la zona básica…</option>`;
+  for (const z of ZONAS_BASICAS) {
+    const opt = document.createElement("option");
+    opt.value = z;
+    opt.textContent = z;
+    sel.appendChild(opt);
+  }
+}
+
 // =============================================================
 //  AUTENTICACIÓN
 // =============================================================
@@ -314,6 +389,7 @@ function aplicarSesion(user) {
   $("#user-info").classList.toggle("hidden", !dentro);
   $("#btn-login").classList.toggle("hidden", dentro);
   $("#btn-logout").classList.toggle("hidden", !dentro);
+  $("#nav-mis").classList.toggle("hidden", !dentro);
   if (dentro) $("#user-info").textContent = `👤 ${user.email}`;
 
   // Vista añadir: mostrar formulario o bloqueo
@@ -323,10 +399,25 @@ function aplicarSesion(user) {
   if (dentro) {
     initMapaAnadir();
     setTimeout(() => state.mapAnadir?.invalidateSize(), 150);
+    cargarProfesionales();
+  } else {
+    // Al cerrar sesión, sal de vistas reservadas y sal del modo edición
+    salirModoEdicion();
+    state.profesionales = [];
+    const vistaActual = document.querySelector(".nav-btn.active")?.dataset.view;
+    if (vistaActual !== "consultar") cambiarVista("consultar");
   }
 
   // Refresca popups (para mostrar/ocultar botón borrar)
   renderizar();
+}
+
+async function cargarProfesionales() {
+  const { data, error } = await supabase
+    .from("profesionales")
+    .select("id, email, nombre")
+    .order("email");
+  if (!error) state.profesionales = data || [];
 }
 
 async function login(email, password) {
@@ -371,9 +462,10 @@ async function guardarRecurso(e) {
     return;
   }
 
-  const nuevo = {
+  const datos = {
     nombre: form.nombre.value.trim(),
     tipo: form.tipo.value,
+    zona_basica: form.zona_basica.value || null,
     descripcion: form.descripcion.value.trim() || null,
     municipio: form.municipio.value.trim() || null,
     direccion: form.direccion.value.trim() || null,
@@ -382,16 +474,41 @@ async function guardarRecurso(e) {
     web: form.web.value.trim() || null,
     lat: parseFloat($("#f-lat").value),
     lng: parseFloat($("#f-lng").value),
-    creado_por: state.user.id,
-    creado_por_email: state.user.email,
   };
 
   msg.textContent = "Guardando…";
   msg.className = "form-msg";
 
+  if (state.editandoId) {
+    // ---- EDITAR recurso existente ----
+    const { data, error } = await supabase
+      .from("recursos")
+      .update(datos)
+      .eq("id", state.editandoId)
+      .select()
+      .single();
+
+    if (error) {
+      msg.textContent = "Error al guardar los cambios: " + error.message;
+      msg.className = "form-msg error";
+      return;
+    }
+    const i = state.recursos.findIndex((r) => r.id === state.editandoId);
+    if (i !== -1) state.recursos[i] = data;
+    msg.textContent = "✅ Cambios guardados correctamente.";
+    msg.className = "form-msg ok";
+    salirModoEdicion();
+    renderizar();
+    return;
+  }
+
+  // ---- AÑADIR recurso nuevo ----
+  datos.creado_por = state.user.id;
+  datos.creado_por_email = state.user.email;
+
   const { data, error } = await supabase
     .from("recursos")
-    .insert(nuevo)
+    .insert(datos)
     .select()
     .single();
 
@@ -409,6 +526,179 @@ async function guardarRecurso(e) {
     state.marcadorNuevo = null;
   }
   state.recursos.unshift(data);
+  renderizar();
+}
+
+// =============================================================
+//  MIS RECURSOS: editar, transferir, eliminar
+// =============================================================
+function misRecursos() {
+  if (!state.user) return [];
+  return state.recursos.filter((r) => r.creado_por === state.user.id);
+}
+
+function renderMisRecursos() {
+  const cont = $("#lista-mis-recursos");
+  const lista = misRecursos();
+  if (!lista.length) {
+    cont.innerHTML =
+      `<div class="lista-vacia">Todavía no has añadido ningún recurso. Ve a "➕ Añadir recurso" para crear el primero.</div>`;
+    return;
+  }
+  cont.innerHTML = "";
+  for (const r of lista) {
+    const tipo = TIPOS[r.tipo] || { label: r.tipo, color: "#555" };
+    const card = document.createElement("div");
+    card.className = "mi-recurso";
+    card.style.borderLeftColor = tipo.color;
+    card.innerHTML = `
+      <h4>${escapar(r.nombre)}</h4>
+      <div class="meta">${tipo.icon || ""} ${escapar(tipo.label)}${
+      r.zona_basica ? " · 🩺 " + escapar(r.zona_basica) : ""
+    }${r.municipio ? " · " + escapar(r.municipio) : ""}</div>
+      <div class="acciones">
+        <button class="btn-accion editar">✏️ Editar</button>
+        <button class="btn-accion transferir">🔄 Transferir</button>
+        <button class="btn-accion borrar">🗑️ Eliminar</button>
+      </div>`;
+    card.querySelector(".editar").addEventListener("click", () => iniciarEdicion(r));
+    card.querySelector(".transferir").addEventListener("click", () => abrirTransfer(r));
+    card.querySelector(".borrar").addEventListener("click", async () => {
+      await borrarRecurso(r);
+      renderMisRecursos();
+    });
+    cont.appendChild(card);
+  }
+}
+
+function iniciarEdicion(r) {
+  state.editandoId = r.id;
+  const form = $("#form-recurso");
+  form.nombre.value = r.nombre || "";
+  form.zona_basica.value = r.zona_basica || "";
+  form.tipo.value = r.tipo || "";
+  form.descripcion.value = r.descripcion || "";
+  form.municipio.value = r.municipio || "";
+  form.telefono.value = r.telefono || "";
+  form.direccion.value = r.direccion || "";
+  form.email.value = r.email || "";
+  form.web.value = r.web || "";
+  $("#f-lat").value = r.lat ?? "";
+  $("#f-lng").value = r.lng ?? "";
+
+  $("#form-titulo").textContent = "Editar recurso";
+  $("#form-submit").textContent = "Guardar cambios";
+  $("#btn-cancelar-edicion").classList.remove("hidden");
+  $("#form-msg").textContent = "";
+  $("#form-msg").className = "form-msg";
+
+  cambiarVista("anadir");
+
+  // Coloca el marcador en la ubicación del recurso
+  const ponerMarcador = () => {
+    if (!state.mapAnadir) return;
+    state.mapAnadir.setView([r.lat, r.lng], 16);
+    if (state.marcadorNuevo) {
+      state.marcadorNuevo.setLatLng([r.lat, r.lng]);
+    } else {
+      state.marcadorNuevo = L.marker([r.lat, r.lng], { draggable: true }).addTo(
+        state.mapAnadir
+      );
+      state.marcadorNuevo.on("dragend", (ev) => {
+        const p = ev.target.getLatLng();
+        $("#f-lat").value = p.lat.toFixed(6);
+        $("#f-lng").value = p.lng.toFixed(6);
+        rellenarDesdeMapa(p.lat, p.lng, false);
+      });
+    }
+  };
+  setTimeout(ponerMarcador, 200);
+}
+
+function salirModoEdicion() {
+  state.editandoId = null;
+  const form = $("#form-recurso");
+  if (form) form.reset();
+  if (state.marcadorNuevo && state.mapAnadir) {
+    state.mapAnadir.removeLayer(state.marcadorNuevo);
+    state.marcadorNuevo = null;
+  }
+  const titulo = $("#form-titulo");
+  if (titulo) titulo.textContent = "Añadir nuevo recurso comunitario";
+  const submit = $("#form-submit");
+  if (submit) submit.textContent = "Guardar recurso";
+  $("#btn-cancelar-edicion")?.classList.add("hidden");
+  const msg = $("#form-msg");
+  if (msg) {
+    msg.textContent = "";
+    msg.className = "form-msg";
+  }
+}
+
+// ---- Transferencia ----
+function abrirTransfer(r) {
+  state.transfiriendo = r;
+  $("#transfer-nombre").textContent = `“${r.nombre}”`;
+
+  const sel = $("#transfer-target");
+  const otros = state.profesionales.filter((p) => p.id !== state.user.id);
+  if (!otros.length) {
+    sel.innerHTML = `<option value="">(No hay otros profesionales dados de alta)</option>`;
+  } else {
+    sel.innerHTML = `<option value="" disabled selected>Elige un profesional…</option>`;
+    for (const p of otros) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.nombre ? `${p.nombre} (${p.email})` : p.email;
+      sel.appendChild(opt);
+    }
+  }
+  $("#transfer-msg").textContent = "";
+  $("#transfer-msg").className = "form-msg";
+  $("#modal-transfer").classList.remove("hidden");
+}
+
+function cerrarTransfer() {
+  $("#modal-transfer").classList.add("hidden");
+  state.transfiriendo = null;
+}
+
+async function confirmarTransfer() {
+  const sel = $("#transfer-target");
+  const destinoId = sel.value;
+  const msg = $("#transfer-msg");
+  if (!destinoId) {
+    msg.textContent = "Selecciona un profesional.";
+    msg.className = "form-msg error";
+    return;
+  }
+  const destino = state.profesionales.find((p) => p.id === destinoId);
+  const r = state.transfiriendo;
+  if (!confirm(
+    `¿Transferir "${r.nombre}" a ${destino?.email}? Dejarás de poder editarlo.`
+  ))
+    return;
+
+  msg.textContent = "Transfiriendo…";
+  msg.className = "form-msg";
+  const { error } = await supabase
+    .from("recursos")
+    .update({ creado_por: destinoId, creado_por_email: destino?.email || null })
+    .eq("id", r.id);
+
+  if (error) {
+    msg.textContent = "No se pudo transferir: " + error.message;
+    msg.className = "form-msg error";
+    return;
+  }
+  // Actualiza el estado local
+  const i = state.recursos.findIndex((x) => x.id === r.id);
+  if (i !== -1) {
+    state.recursos[i].creado_por = destinoId;
+    state.recursos[i].creado_por_email = destino?.email || null;
+  }
+  cerrarTransfer();
+  renderMisRecursos();
   renderizar();
 }
 
@@ -441,7 +731,8 @@ async function geocodificar() {
     const { lat, lon } = arr[0];
     const latlng = { lat: parseFloat(lat), lng: parseFloat(lon) };
     state.mapAnadir.setView([latlng.lat, latlng.lng], 16);
-    fijarUbicacionNueva(latlng);
+    // No sobrescribimos la dirección que el usuario acaba de escribir
+    fijarUbicacionNueva(latlng, { rellenarDireccion: false });
     msg.textContent = "📍 Ubicación encontrada. Ajústala si es necesario.";
     msg.className = "form-msg ok";
   } catch (err) {
@@ -455,11 +746,20 @@ async function geocodificar() {
 // =============================================================
 function registrarEventos() {
   $$(".nav-btn").forEach((b) =>
-    b.addEventListener("click", () => cambiarVista(b.dataset.view))
+    b.addEventListener("click", () => {
+      // Al ir a "Añadir" desde el menú, siempre empezamos un recurso nuevo
+      if (b.dataset.view === "anadir") salirModoEdicion();
+      cambiarVista(b.dataset.view);
+    })
   );
 
   $("#search").addEventListener("input", (e) => {
     state.busqueda = e.target.value;
+    renderizar();
+  });
+
+  $("#filtro-zona").addEventListener("change", (e) => {
+    state.filtroZona = e.target.value;
     renderizar();
   });
 
@@ -478,6 +778,17 @@ function registrarEventos() {
 
   $("#form-recurso").addEventListener("submit", guardarRecurso);
   $("#btn-geocode").addEventListener("click", geocodificar);
+  $("#btn-cancelar-edicion").addEventListener("click", () => {
+    salirModoEdicion();
+    cambiarVista("misrecursos");
+  });
+
+  // Modal de transferencia
+  $("#transfer-close").addEventListener("click", cerrarTransfer);
+  $("#modal-transfer").addEventListener("click", (e) => {
+    if (e.target.id === "modal-transfer") cerrarTransfer();
+  });
+  $("#transfer-confirm").addEventListener("click", confirmarTransfer);
 }
 
 // =============================================================
