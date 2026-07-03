@@ -8,8 +8,8 @@ export const CONFIG = {
   // Los encuentras en tu proyecto: Settings → API
   // (La "anon key" es pública y segura de exponer: los datos están
   //  protegidos por las políticas RLS de la base de datos.)
-  supabaseUrl: "https://TU-PROYECTO.supabase.co",
-  supabaseAnonKey: "TU-ANON-KEY-AQUI",
+  supabaseUrl: "https://iypgfgupagspsdwtzpjg.supabase.co",
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml5cGdmZ3VwYWdzcHNkd3R6cGpnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwNzI0NTIsImV4cCI6MjA5ODY0ODQ1Mn0.sCXiD2b6HQ-N3ramq7kl_qtKSzK1bE8iuaVVoLi5IJY",
 
   // ---- Mapa ----
   map: {
